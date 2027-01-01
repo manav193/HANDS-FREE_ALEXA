@@ -12,12 +12,24 @@
 
 # Package Files #
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.nar
 *.ear
 *.zip
 *.tar.gz
 *.rar
+
+# Gradle / Android build outputs and local config
+.gradle/
+/build/
+local.properties
+*.bak
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*

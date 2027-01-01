@@ -52,6 +52,7 @@ class OpenWakeWord(
     private lateinit var verifierOnnx: OrtSession
     private lateinit var env: OrtEnvironment
     private var confidence = FloatArray(1)
+    @Volatile
     private var isListening = false
     private var audioRecord: AudioRecord? = null
     private var listenJob: Job? = null
@@ -74,12 +75,18 @@ class OpenWakeWord(
 
     private fun initializeMicrophone(): AudioRecord? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return null
+        val minBufferSize = AudioRecord.getMinBufferSize(
+            16000,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_FLOAT
+        )
+        val bufferSize = if (minBufferSize > 0) maxOf(audioBufferSizeInBytes, minBufferSize) else audioBufferSizeInBytes
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             16000,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_FLOAT,
-            audioBufferSizeInBytes
+            bufferSize
         )
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             Log.e("AudioRecord", "AudioRecord initialization failed")
@@ -224,5 +231,19 @@ class OpenWakeWord(
         scoreQueue.add(newScore)
     }
 
-    fun release() { stopListening() }
+    fun release() {
+        stopListening()
+        if (::melspecOnnx.isInitialized) {
+            try { melspecOnnx.close() } catch (_: Exception) { }
+        }
+        if (::verifierOnnx.isInitialized) {
+            try { verifierOnnx.close() } catch (_: Exception) { }
+        }
+        if (::embeddingModel.isInitialized) {
+            try { embeddingModel.close() } catch (_: Exception) { }
+        }
+        if (::wakewordModel.isInitialized) {
+            try { wakewordModel.close() } catch (_: Exception) { }
+        }
+    }
 }

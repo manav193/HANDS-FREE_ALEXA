@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import os
 import subprocess
-import time
 import webbrowser
 from typing import Any
 
 import pyautogui
-
 
 APP_ALIASES = {
     "chrome": ["chrome.exe"],
@@ -47,7 +45,7 @@ class WindowsController:
 
     def open_url(self, args: dict[str, Any]) -> dict[str, str]:
         url = str(args.get("url", "")).strip()
-        if not (url.startswith("https://") or url.startswith("http://")):
+        if not url.startswith(("https://", "http://")):
             raise ValueError("only http(s) URLs are allowed")
         webbrowser.open(url, new=2)
         return {"opened": url}
@@ -88,7 +86,10 @@ class WindowsController:
         return {"action": action}
 
     def move_mouse(self, args: dict[str, Any]) -> dict[str, int]:
-        x, y = int(args["x"]), int(args["y"])
+        raw_x, raw_y = args.get("x"), args.get("y")
+        if isinstance(raw_x, bool) or isinstance(raw_y, bool) or raw_x is None or raw_y is None:
+            raise ValueError("x and y must be integers")
+        x, y = int(raw_x), int(raw_y)
         pyautogui.moveTo(x, y, duration=0.1)
         return {"x": x, "y": y}
 

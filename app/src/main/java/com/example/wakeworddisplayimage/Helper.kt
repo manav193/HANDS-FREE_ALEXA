@@ -157,6 +157,11 @@ class WakeWordFromScratchVersion(private val context: MainActivity, private val 
         //val minBufferSize = 2000
         val minBufferSize = AudioRecord.getMinBufferSize(sampleRate, channel, encoding)
 
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.e("AudioRecord", "RECORD_AUDIO permission not granted")
+            return
+        }
+
         audioRecord = AudioRecord(
             MediaRecorder.AudioSource.MIC,
             sampleRate,
@@ -316,6 +321,12 @@ class WakeWordFromScratchVersion(private val context: MainActivity, private val 
         isRecording = true
         Log.d("MainActivity", "Recording started")
         Toast.makeText(context, "Starting recording", Toast.LENGTH_SHORT).show()
+
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.e("MainActivity", "RECORD_AUDIO permission not granted")
+            isRecording = false
+            return
+        }
 
         // Initialize AudioRecord here
         audioRecord = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, channel, encoding, bufferSize16bit)

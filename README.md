@@ -4,10 +4,11 @@ Android implementation of openWakeWord in Kotlin, extended into a DIY hands-free
 
 ## Current features
 
-- Local `Alexa` wake-word detection using TFLite + ONNX Runtime.
-- Amazon Alexa voice activity handoff.
+- Local `Alexa` wake-word detection using TFLite + ONNX Runtime (50% confidence threshold).
+- Direct Amazon Alexa voice activity handoff without flashing an intermediate app screen.
 - Wake-word detector reset before and after Alexa handoff to prevent repeated triggers.
-- Foreground microphone service so the detector can remain active while the tablet is on the Android home screen.
+- Foreground microphone service so the detector remains active while the tablet is on the Android home screen.
+- Automatic startup on device boot via `BootReceiver` (when microphone permission is already granted).
 - Persistent low-priority notification while hands-free mode is active.
 - Dashboard for wake-word status/confidence and detection count.
 
@@ -22,38 +23,46 @@ WakeWordService (foreground microphone service)
        v
 openWakeWord detector
        |
-   "Alexa"
+   "Alexa" (>= 50%)
        |
        +--> release detector microphone
        |
        v
 Amazon Alexa VoiceHandsFreeSearchActivity
        |
-       +--> user presses Back
+       +--> auto re-arm after 7s (or immediately on app resume)
        |
        v
-Android app resumes the wake-word service
+WakeWordService resumes listening
 ```
 
-The microphone service is deliberately started while the app is visible and microphone permission has already been granted. This is important for newer Android versions because foreground microphone services have while-in-use and background-start restrictions.
+The microphone service is started once microphone permission has been granted. On newer Android versions, foreground microphone services require `RECORD_AUDIO` and have background-start restrictions; granting `SYSTEM_ALERT_WINDOW` allows direct handoff to Alexa from the background.
 
 ## Build
 
-The project is designed to build on the user's Android/Termux environment using the Android SDK/NDK and Gradle 8.7. See the existing project configuration for the ARM64 + Box64 build workaround.
+Build and run unit tests with the Gradle wrapper (requires Android SDK with platform 34):
+
+```bash
+./gradlew assembleDebug testDebugUnitTest
+```
+
+On Android/Termux ARM64 environments, pass the local `aapt2` override if needed:
+
+```bash
+./gradlew assembleDebug -Pandroid.aapt2FromMavenOverride=/data/data/com.termux/files/home/bin/aapt2
+```
 
 ## Laptop integration
 
-A local-network desktop agent is planned for:
+A standalone local-network desktop agent is implemented in `desktop-agent/` for:
 
-- Acer Nitro laptop running Windows 11.
-- MacBook Pro Mid-2012 running macOS Catalina.
+- Windows 11 (`desktop-agent/platform_windows.py`)
+- macOS Catalina (`desktop-agent/platform_macos.py`, Python 3.9+)
 
-The tablet will pair with a laptop agent over an authenticated WebSocket connection on the local network. Initial commands should be limited to safe media/app/keyboard actions; destructive system operations must require confirmation.
+The agent exposes an HMAC-SHA256 authenticated WebSocket server on TCP `8765` with timestamp validation, replay protection, and an explicit allow-list of safe media/app/keyboard/mouse actions (no arbitrary shell execution). Android tablet pairing/routing to the desktop agent is the planned next step.
 
-Desktop-agent requirements are in:
+See [`desktop-agent/README.md`](desktop-agent/README.md) for setup, dependencies (`requirements-windows.txt` / `requirements-macos.txt`), and manual LAN testing with `desktop-agent/test_client.py`. Run the desktop-agent unit tests with:
 
-- `desktop-agent/requirements-windows.txt`
-- `desktop-agent/requirements-macos.txt`
-- `desktop-agent/README.md`
-
-The Windows agent uses Python, WebSockets, PyAutoGUI, PyWin32 and UI Automation. The Catalina agent uses Python 3.9.x, WebSockets, PyAutoGUI and PyObjC. macOS Accessibility permission is required for GUI automation.
+```bash
+pytest desktop-agent/tests
+```

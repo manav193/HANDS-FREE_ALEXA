@@ -13,20 +13,25 @@ import argparse
 import asyncio
 import json
 import logging
+import time
 from typing import Any
 
 import websockets
-
-from protocol import MAX_MESSAGE_BYTES, make_response, validate_envelope
+from protocol import (
+    CLOCK_SKEW_SECONDS,
+    MAX_MESSAGE_BYTES,
+    make_response,
+    validate_envelope,
+)
 
 LOG = logging.getLogger("handsfree-agent")
 
 
 class DesktopAgent:
-    def __init__(self, token: str):
+    def __init__(self, token: str, platform_controller: Any = None):
         self.token = token
-        self.platform = self._load_platform()
-        self.seen_nonces: set[str] = set()
+        self.platform = platform_controller if platform_controller is not None else self._load_platform()
+        self.seen_nonces: dict[str, float] = {}
 
     @staticmethod
     def _load_platform():
@@ -38,6 +43,19 @@ class DesktopAgent:
             from platform_macos import MacController
             return MacController()
         raise RuntimeError("Only Windows and macOS are supported")
+
+    def _record_nonce(self, nonce: str) -> None:
+        now = time.time()
+        cutoff = now - CLOCK_SKEW_SECONDS
+        expired = [k for k, ts in self.seen_nonces.items() if ts < cutoff]
+        for k in expired:
+            del self.seen_nonces[k]
+        if nonce in self.seen_nonces:
+            raise ValueError("replayed request")
+        if len(self.seen_nonces) >= 2048:
+            oldest = min(self.seen_nonces, key=self.seen_nonces.__getitem__)
+            del self.seen_nonces[oldest]
+        self.seen_nonces[nonce] = now
 
     async def dispatch(self, command: str, args: dict[str, Any]) -> Any:
         allowed = {
@@ -62,25 +80,23 @@ class DesktopAgent:
         LOG.info("client connected: %s", peer)
         try:
             async for raw in websocket:
-                if len(raw.encode("utf-8")) > MAX_MESSAGE_BYTES:
+                raw_bytes = raw if isinstance(raw, bytes) else raw.encode("utf-8")
+                if len(raw_bytes) > MAX_MESSAGE_BYTES:
                     await websocket.close(code=1009, reason="message too large")
                     return
+                payload: dict[str, Any] | None = None
                 try:
+                    if isinstance(raw, bytes):
+                        raise TypeError("binary frames are not supported")
                     envelope = json.loads(raw)
                     payload = validate_envelope(envelope, self.token)
-                    nonce = payload["nonce"]
-                    if nonce in self.seen_nonces:
-                        raise ValueError("replayed request")
-                    self.seen_nonces.add(nonce)
-                    # Keep replay cache bounded.
-                    if len(self.seen_nonces) > 2048:
-                        self.seen_nonces.clear()
+                    self._record_nonce(payload["nonce"])
 
                     result = await self.dispatch(payload["command"], payload.get("args") or {})
                     response = make_response(payload["id"], True, result=result)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     LOG.warning("request rejected: %s", exc)
-                    request_id = payload.get("id", "unknown") if "payload" in locals() and isinstance(payload, dict) else "unknown"
+                    request_id = payload["id"] if isinstance(payload, dict) and isinstance(payload.get("id"), str) else "unknown"
                     response = make_response(request_id, False, error=str(exc))
                 await websocket.send(json.dumps(response, ensure_ascii=False, separators=(",", ":")))
         finally:

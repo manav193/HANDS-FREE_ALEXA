@@ -47,7 +47,7 @@ class MacController:
 
     def open_url(self, args: dict[str, Any]) -> dict[str, str]:
         url = str(args.get("url", "")).strip()
-        if not (url.startswith("https://") or url.startswith("http://")):
+        if not url.startswith(("https://", "http://")):
             raise ValueError("only http(s) URLs are allowed")
         webbrowser.open(url, new=2)
         return {"opened": url}
@@ -78,8 +78,9 @@ class MacController:
         allowed = {"ctrl", "shift", "alt", "command", "cmd", "enter", "esc", "tab", "space", "c", "v", "x", "a", "z", "s", "f"}
         if any(k not in allowed for k in keys):
             raise ValueError("hotkey contains a non-allow-listed key")
-        pyautogui.hotkey(*keys)
-        return {"keys": keys}
+        normalized = ["command" if k == "cmd" else k for k in keys]
+        pyautogui.hotkey(*normalized)
+        return {"keys": normalized}
 
     def media(self, args: dict[str, Any]) -> dict[str, str]:
         action = str(args.get("action", "")).strip().lower()
@@ -90,7 +91,10 @@ class MacController:
         return {"action": action}
 
     def move_mouse(self, args: dict[str, Any]) -> dict[str, int]:
-        x, y = int(args["x"]), int(args["y"])
+        raw_x, raw_y = args.get("x"), args.get("y")
+        if isinstance(raw_x, bool) or isinstance(raw_y, bool) or raw_x is None or raw_y is None:
+            raise ValueError("x and y must be integers")
+        x, y = int(raw_x), int(raw_y)
         pyautogui.moveTo(x, y, duration=0.1)
         return {"x": x, "y": y}
 
