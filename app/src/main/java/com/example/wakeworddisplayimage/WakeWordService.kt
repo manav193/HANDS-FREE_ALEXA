@@ -6,12 +6,14 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 class WakeWordService : Service() {
@@ -20,19 +22,43 @@ class WakeWordService : Service() {
     private lateinit var notificationManager: NotificationManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastNotificationPercent = -1
+    private var rearmRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(0))
-        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startDetector()
-        else broadcastStatus(0f)
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            broadcastStatus(0f)
+            stopSelf()
+            return
+        }
+        try {
+            val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(0), serviceType)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Unable to start microphone foreground service", e)
+            stopSelf()
+            return
+        }
+        startDetector()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
-            ACTION_RESUME -> { waitingForAlexa = false; startDetector() }
+            ACTION_RESUME -> {
+                cancelPendingRearm()
+                waitingForAlexa = false
+                startDetector()
+            }
             ACTION_STOP -> { stopDetector(); stopSelf() }
             else -> if (!waitingForAlexa) startDetector()
         }
@@ -47,9 +73,15 @@ class WakeWordService : Service() {
         engine?.startListeningForKeyword()
     }
 
+    private fun cancelPendingRearm() {
+        rearmRunnable?.let { mainHandler.removeCallbacks(it) }
+        rearmRunnable = null
+    }
+
     private fun handleWakeWord() {
         if (waitingForAlexa) return
         waitingForAlexa = true
+        cancelPendingRearm()
         broadcastWakeWord()
         engine?.stopListening()
 
@@ -68,6 +100,7 @@ class WakeWordService : Service() {
                 startActivity(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to launch Alexa", e)
+                cancelPendingRearm()
                 waitingForAlexa = false
                 startDetector()
             }
@@ -76,10 +109,13 @@ class WakeWordService : Service() {
         // VoiceHandsFreeSearchActivity normally ends after handling the request.
         // Re-arm the detector after a short safety window so the next wake word
         // does not get lost even when Alexa returns without notifying us.
-        mainHandler.postDelayed({
+        val rearm = Runnable {
+            rearmRunnable = null
             waitingForAlexa = false
             startDetector()
-        }, 7000L)
+        }
+        rearmRunnable = rearm
+        mainHandler.postDelayed(rearm, 7000L)
     }
 
     private fun broadcastStatus(score: Float) {

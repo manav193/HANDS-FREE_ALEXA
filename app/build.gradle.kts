@@ -22,10 +22,14 @@ android {
             abiFilters.addAll(listOf("arm64-v8a"))
         }
 
-        externalNativeBuild {
-            cmake {
-                arguments.add("-DCMAKE_C_COMPILER=/data/data/com.termux/files/home/bin/ndk-tools/clang")
-                arguments.add("-DCMAKE_CXX_COMPILER=/data/data/com.termux/files/home/bin/ndk-tools/clang++")
+        val termuxClang = file("/data/data/com.termux/files/home/bin/ndk-tools/clang")
+        val termuxClangxx = file("/data/data/com.termux/files/home/bin/ndk-tools/clang++")
+        if (termuxClang.exists() && termuxClangxx.exists()) {
+            externalNativeBuild {
+                cmake {
+                    arguments.add("-DCMAKE_C_COMPILER=${termuxClang.absolutePath}")
+                    arguments.add("-DCMAKE_CXX_COMPILER=${termuxClangxx.absolutePath}")
+                }
             }
         }
     }
@@ -46,9 +50,6 @@ android {
         }
     }
 
-    buildFeatures {
-        prefab = true // Enable prefab if using dependencies for native libraries
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -57,6 +58,7 @@ android {
         jvmTarget = "1.8"
     }
     buildFeatures {
+        prefab = true // Enable prefab if using dependencies for native libraries
         compose = true
         mlModelBinding = true
     }

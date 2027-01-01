@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var dashboardViewModel: MainViewModel? = null
+    private var overlayPermissionPrompted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,12 +78,12 @@ class MainActivity : ComponentActivity() {
             addAction(WakeWordService.ACTION_SCORE)
             addAction(WakeWordService.ACTION_COUNT)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(serviceStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(serviceStateReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            serviceStateReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onStop() {
@@ -116,7 +117,8 @@ class MainActivity : ComponentActivity() {
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun requestOverlayPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this) && !overlayPermissionPrompted) {
+            overlayPermissionPrompted = true
             try {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

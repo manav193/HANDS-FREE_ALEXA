@@ -15,15 +15,16 @@ import asyncio
 import json
 
 import websockets
-
 from protocol import make_request
 
 
-async def send(host: str, port: int, token: str, command: str, args: dict) -> None:
-    uri = "ws://{}:{}".format(host, port)
+async def send(host: str, port: int, token: str, command: str, args: dict) -> dict:
+    uri = f"ws://{host}:{port}"
     async with websockets.connect(uri, max_size=64 * 1024, open_timeout=5, close_timeout=5) as ws:
-        await ws.send(json.dumps(make_request(command, args), ensure_ascii=False, separators=(",", ":")))
-        print(json.dumps(json.loads(await ws.recv()), indent=2, ensure_ascii=False))
+        await ws.send(json.dumps(make_request(command, args, token), ensure_ascii=False, separators=(",", ":")))
+        response = json.loads(await ws.recv())
+        print(json.dumps(response, indent=2, ensure_ascii=False))
+        return response
 
 
 def main() -> None:
@@ -40,10 +41,10 @@ def main() -> None:
     parser.add_argument("--action")
     parser.add_argument("--x", type=int)
     parser.add_argument("--y", type=int)
-    parser.add_argument("--button", default="left")
+    parser.add_argument("--button")
     args = parser.parse_args()
 
-    payload = {k: v for k, v in {
+    raw_args = {
         "name": args.name,
         "url": args.url,
         "text": args.text,
@@ -52,8 +53,9 @@ def main() -> None:
         "action": args.action,
         "x": args.x,
         "y": args.y,
-        "button": args.button,
-    }.items() if v is not None}
+        "button": args.button if args.button is not None else ("left" if args.command == "click" else None),
+    }
+    payload = {k: v for k, v in raw_args.items() if v is not None}
     asyncio.run(send(args.host, args.port, args.token, args.command, payload))
 
 

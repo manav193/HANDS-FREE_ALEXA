@@ -17,6 +17,6 @@ class MainViewModel : ViewModel() {
     val wakewordCount: LiveData<Int> = _wakewordCount
 
     fun addCount() {
-        _wakewordCount.value = _wakewordCount.value?.plus(1)
+        _wakewordCount.value = (_wakewordCount.value ?: 0) + 1
     }
 }

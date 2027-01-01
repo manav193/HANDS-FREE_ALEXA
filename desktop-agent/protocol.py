@@ -7,14 +7,14 @@ import hmac
 import json
 import secrets
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 64 * 1024
 CLOCK_SKEW_SECONDS = 60
 
 
-def canonical_json(payload: Dict[str, Any]) -> bytes:
+def canonical_json(payload: dict[str, Any]) -> bytes:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
@@ -22,15 +22,17 @@ def make_nonce() -> str:
     return secrets.token_urlsafe(24)
 
 
-def sign_message(payload: Dict[str, Any], token: str) -> str:
+def sign_message(payload: dict[str, Any], token: str) -> str:
     return hmac.new(token.encode("utf-8"), canonical_json(payload), hashlib.sha256).hexdigest()
 
 
-def verify_message(payload: Dict[str, Any], signature: str, token: str) -> bool:
+def verify_message(payload: dict[str, Any], signature: str, token: str) -> bool:
     return hmac.compare_digest(sign_message(payload, token), signature)
 
 
-def make_request(command: str, args: Dict[str, Any], token: str) -> Dict[str, Any]:
+def make_request(command: str, args: dict[str, Any], token: str) -> dict[str, Any]:
+    if not isinstance(args, dict):
+        raise TypeError("args must be a dict")
     payload = {
         "v": PROTOCOL_VERSION,
         "type": "request",
@@ -43,24 +45,37 @@ def make_request(command: str, args: Dict[str, Any], token: str) -> Dict[str, An
     return {"payload": payload, "sig": sign_message(payload, token)}
 
 
-def validate_envelope(envelope: Dict[str, Any], token: str) -> Dict[str, Any]:
+def validate_envelope(envelope: dict[str, Any], token: str) -> dict[str, Any]:
     if not isinstance(envelope, dict):
-        raise ValueError("invalid envelope")
+        raise TypeError("invalid envelope")
     payload = envelope.get("payload")
     signature = envelope.get("sig")
     if not isinstance(payload, dict) or not isinstance(signature, str):
-        raise ValueError("invalid envelope fields")
-    if payload.get("v") != PROTOCOL_VERSION or payload.get("type") != "request":
+        raise TypeError("invalid envelope fields")
+    version = payload.get("v")
+    if isinstance(version, bool) or version != PROTOCOL_VERSION or payload.get("type") != "request":
         raise ValueError("unsupported protocol")
+    request_id = payload.get("id")
+    if not isinstance(request_id, str) or not request_id:
+        raise ValueError("invalid request id")
+    nonce = payload.get("nonce")
+    if not isinstance(nonce, str) or not nonce:
+        raise ValueError("invalid nonce")
+    command = payload.get("command")
+    if not isinstance(command, str) or not command:
+        raise ValueError("invalid command")
+    args = payload.get("args")
+    if args is not None and not isinstance(args, dict):
+        raise ValueError("invalid args")
     timestamp = payload.get("ts")
-    if not isinstance(timestamp, int) or abs(int(time.time()) - timestamp) > CLOCK_SKEW_SECONDS:
+    if isinstance(timestamp, bool) or not isinstance(timestamp, int) or abs(int(time.time()) - timestamp) > CLOCK_SKEW_SECONDS:
         raise ValueError("stale request")
     if not verify_message(payload, signature, token):
         raise ValueError("authentication failed")
     return payload
 
 
-def make_response(request_id: str, ok: bool, result: Any = None, error: Optional[str] = None) -> Dict[str, Any]:
+def make_response(request_id: str, ok: bool, result: Any = None, error: str | None = None) -> dict[str, Any]:
     return {
         "v": PROTOCOL_VERSION,
         "type": "response",
