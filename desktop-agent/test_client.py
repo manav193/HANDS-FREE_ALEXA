@@ -13,13 +13,19 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 
 import websockets
 from protocol import make_request
 
 
+def _format_ws_uri(host: str, port: int) -> str:
+    formatted_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    return f"ws://{formatted_host}:{port}"
+
+
 async def send(host: str, port: int, token: str, command: str, args: dict) -> dict:
-    uri = f"ws://{host}:{port}"
+    uri = _format_ws_uri(host, port)
     async with websockets.connect(uri, max_size=64 * 1024, open_timeout=5, close_timeout=5) as ws:
         await ws.send(json.dumps(make_request(command, args, token), ensure_ascii=False, separators=(",", ":")))
         response = json.loads(await ws.recv())
@@ -31,7 +37,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", required=True)
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--token", required=True)
+    parser.add_argument("--token", default=os.environ.get("HANDSFREE_AGENT_TOKEN"), help="shared secret (or set HANDSFREE_AGENT_TOKEN)")
     parser.add_argument("command", choices=["ping", "status", "open_app", "open_url", "type_text", "key", "hotkey", "media", "move_mouse", "click"])
     parser.add_argument("--name")
     parser.add_argument("--url")
@@ -43,6 +49,9 @@ def main() -> None:
     parser.add_argument("--y", type=int)
     parser.add_argument("--button")
     args = parser.parse_args()
+
+    if not args.token:
+        raise SystemExit("Provide --token or set HANDSFREE_AGENT_TOKEN")
 
     raw_args = {
         "name": args.name,
@@ -56,7 +65,9 @@ def main() -> None:
         "button": args.button if args.button is not None else ("left" if args.command == "click" else None),
     }
     payload = {k: v for k, v in raw_args.items() if v is not None}
-    asyncio.run(send(args.host, args.port, args.token, args.command, payload))
+    response = asyncio.run(send(args.host, args.port, args.token, args.command, payload))
+    if not response.get("ok"):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

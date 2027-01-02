@@ -219,10 +219,16 @@ def test_windows_controller_validation():
         ctrl.open_app({"name": "cmd"})
     with pytest.raises(ValueError, match="http"):
         ctrl.open_url({"url": "file:///etc/passwd"})
+    with pytest.raises(ValueError, match="http"):
+        ctrl.open_url({"url": "https://"})
+    with pytest.raises(ValueError, match="string"):
+        ctrl.type_text({"text": None})
     with pytest.raises(ValueError, match="integers"):
         ctrl.move_mouse({"x": True, "y": 10})
     with pytest.raises(ValueError, match="integers"):
         ctrl.move_mouse({"x": 10})
+    with pytest.raises(ValueError, match="integers"):
+        ctrl.move_mouse({"x": 10.5, "y": 20})
 
     with patch.object(win_mod.webbrowser, "open") as mock_open:
         assert ctrl.open_url({"url": "https://example.com"}) == {"opened": "https://example.com"}
@@ -240,5 +246,34 @@ def test_macos_controller_validation():
 
     with pytest.raises(ValueError, match="allow-listed"):
         ctrl.open_app({"name": "bash"})
+    with pytest.raises(ValueError, match="http"):
+        ctrl.open_url({"url": "http://"})
+    with pytest.raises(ValueError, match="string"):
+        ctrl.type_text({})
     with pytest.raises(ValueError, match="integers"):
         ctrl.move_mouse({"x": None, "y": 5})
+    with pytest.raises(ValueError, match="integers"):
+        ctrl.move_mouse({"x": "10", "y": 5})
+
+
+def test_agent_retains_nonce_across_full_skew_window():
+    fake_ws_mod = types.ModuleType("websockets")
+    agent_mod = _import_with_stubs("agent", {"websockets": fake_ws_mod})
+    agent = agent_mod.DesktopAgent(TOKEN, platform_controller=FakeController())
+
+    base_time = 1_700_000_000.0
+    with patch.object(agent_mod.time, "time", return_value=base_time):
+        agent._record_nonce("nonce-1")
+
+    # Still within 2 * CLOCK_SKEW_SECONDS, so replay must still be rejected.
+    with patch.object(agent_mod.time, "time", return_value=base_time + protocol.CLOCK_SKEW_SECONDS + 30):
+        with pytest.raises(ValueError, match="replayed"):
+            agent._record_nonce("nonce-1")
+
+
+def test_test_client_formats_ipv6_uri():
+    fake_ws_mod = types.ModuleType("websockets")
+    client_mod = _import_with_stubs("test_client", {"websockets": fake_ws_mod})
+    assert client_mod._format_ws_uri("127.0.0.1", 8765) == "ws://127.0.0.1:8765"
+    assert client_mod._format_ws_uri("::1", 8765) == "ws://[::1]:8765"
+    assert client_mod._format_ws_uri("[::1]", 8765) == "ws://[::1]:8765"

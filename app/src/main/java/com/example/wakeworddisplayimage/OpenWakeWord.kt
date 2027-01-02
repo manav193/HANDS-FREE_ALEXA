@@ -1,6 +1,5 @@
 package com.example.wakeworddisplayimage
 
-import ai.onnxruntime.OnnxSequence
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -218,7 +217,9 @@ class OpenWakeWord(
 
     private suspend fun getWakeWordPrediction(a: Array<Array<FloatArray>>) {
         val p = wakewordModelPredict(wakewordInput(a))
-        confidence = p.floatArray
+        val scores = p.floatArray
+        if (scores.isEmpty()) return
+        confidence = scores
         withContext(Dispatchers.Main.immediate) {
             viewModel?.updatePredictionScore(confidence)
             onScore?.invoke(confidence[0])

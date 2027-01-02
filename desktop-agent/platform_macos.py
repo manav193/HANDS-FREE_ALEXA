@@ -6,6 +6,7 @@ import os
 import subprocess
 import webbrowser
 from typing import Any
+from urllib.parse import urlparse
 
 import pyautogui
 
@@ -46,14 +47,18 @@ class MacController:
         return {"opened": app}
 
     def open_url(self, args: dict[str, Any]) -> dict[str, str]:
-        url = str(args.get("url", "")).strip()
-        if not url.startswith(("https://", "http://")):
+        raw_url = args.get("url")
+        url = raw_url.strip() if isinstance(raw_url, str) else ""
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
             raise ValueError("only http(s) URLs are allowed")
         webbrowser.open(url, new=2)
         return {"opened": url}
 
     def type_text(self, args: dict[str, Any]) -> dict[str, int]:
-        text = str(args.get("text", ""))
+        text = args.get("text")
+        if not isinstance(text, str):
+            raise ValueError("text must be a string")
         if len(text) > 2000:
             raise ValueError("text too long")
         # pyautogui.write is intentionally used only for basic ASCII typing.
@@ -92,11 +97,10 @@ class MacController:
 
     def move_mouse(self, args: dict[str, Any]) -> dict[str, int]:
         raw_x, raw_y = args.get("x"), args.get("y")
-        if isinstance(raw_x, bool) or isinstance(raw_y, bool) or raw_x is None or raw_y is None:
+        if isinstance(raw_x, bool) or isinstance(raw_y, bool) or not isinstance(raw_x, int) or not isinstance(raw_y, int):
             raise ValueError("x and y must be integers")
-        x, y = int(raw_x), int(raw_y)
-        pyautogui.moveTo(x, y, duration=0.1)
-        return {"x": x, "y": y}
+        pyautogui.moveTo(raw_x, raw_y, duration=0.1)
+        return {"x": raw_x, "y": raw_y}
 
     def click(self, args: dict[str, Any]) -> dict[str, str]:
         button = str(args.get("button", "left")).lower()
