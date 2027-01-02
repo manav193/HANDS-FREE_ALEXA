@@ -87,6 +87,14 @@ python test_client.py --host 192.168.1.20 --token YOUR_LONG_RANDOM_TOKEN open_ur
 python test_client.py --host 192.168.1.20 --token YOUR_LONG_RANDOM_TOKEN media --action play_pause
 ```
 
+## Automated unit tests
+
+Run the unit tests from the repository root:
+
+```bash
+pytest desktop-agent/tests -v
+```
+
 ## Planned Android integration
 
 The tablet will become the client and keep the desktop connection separate from the wake-word/Alexa microphone lifecycle:
@@ -109,4 +117,4 @@ The Android client should store the paired token securely, address each laptop b
 
 ## Security model
 
-This is a local automation system, so pairing and network boundaries matter. The token must be treated like a password. Do not commit a real token to GitHub or put it in screenshots/logs. For untrusted networks, add TLS before using the agent there.
+This is a local automation system, so pairing and network boundaries matter. The token must be treated like a password. Prefer passing it via the `HANDSFREE_AGENT_TOKEN` environment variable rather than `--token` so it does not appear in shell history or process listings. Do not commit a real token to GitHub or put it in screenshots/logs. For untrusted networks, add TLS before using the agent there.

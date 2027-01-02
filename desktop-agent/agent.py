@@ -46,7 +46,9 @@ class DesktopAgent:
 
     def _record_nonce(self, nonce: str) -> None:
         now = time.time()
-        cutoff = now - CLOCK_SKEW_SECONDS
+        # Keep nonces for twice the clock-skew window because requests dated up to
+        # +CLOCK_SKEW_SECONDS in the future remain valid for up to 2 * CLOCK_SKEW_SECONDS.
+        cutoff = now - (2 * CLOCK_SKEW_SECONDS)
         expired = [k for k, ts in self.seen_nonces.items() if ts < cutoff]
         for k in expired:
             del self.seen_nonces[k]
@@ -104,15 +106,21 @@ class DesktopAgent:
 
 
 def main() -> None:
+    import os
+
     parser = argparse.ArgumentParser(description="Hands-Free Alexa LAN desktop agent")
-    parser.add_argument("--token", required=True, help="shared secret; use a long random value")
+    parser.add_argument(
+        "--token",
+        default=os.environ.get("HANDSFREE_AGENT_TOKEN"),
+        help="shared secret; use a long random value (or set HANDSFREE_AGENT_TOKEN)",
+    )
     parser.add_argument("--host", default="0.0.0.0", help="bind address (default: all LAN interfaces)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
 
-    if len(args.token) < 32:
-        raise SystemExit("Token must be at least 32 characters")
+    if not args.token or len(args.token) < 32:
+        raise SystemExit("Token must be at least 32 characters (pass --token or set HANDSFREE_AGENT_TOKEN)")
     logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.INFO), format="%(asctime)s %(levelname)s %(message)s")
 
     agent = DesktopAgent(args.token)

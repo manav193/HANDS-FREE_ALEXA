@@ -34,9 +34,10 @@ import androidx.core.content.ContextCompat
 import com.example.wakeworddisplayimage.ui.theme.WakeWordDisplayImageTheme
 
 class MainActivity : ComponentActivity() {
-    private val requestPermissionLauncher: ActivityResultLauncher<String> =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
+    private val requestPermissionsLauncher: ActivityResultLauncher<Array<String>> =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val micGranted = results[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission()
+            if (micGranted) {
                 requestOverlayPermissionIfNeeded()
                 startWakeWordService()
             }
@@ -105,11 +106,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun ensureWakeWordService() {
+        val missingPermissions = mutableListOf<String>()
+        if (!hasMicPermission()) {
+            missingPermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            missingPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        if (missingPermissions.isNotEmpty()) {
+            requestPermissionsLauncher.launch(missingPermissions.toTypedArray())
+        }
+
         if (hasMicPermission()) {
             requestOverlayPermissionIfNeeded()
             startWakeWordService()
-        } else {
-            requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
